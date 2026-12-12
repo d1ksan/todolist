@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Todo List</title>
+    <style>
+        body {
+            font-family: -apple-system, sans-serif;
+            max-width: 500px;
+            margin: 40px auto;
+            padding: 0 16px;
+            color: #222;
+        }
+        h1 { font-size: 28px; }
+        form { display: flex; gap: 8px; margin-bottom: 16px; }
+        input[type="text"] {
+            flex: 1;
+            padding: 10px 12px;
+            font-size: 16px;
+            border: 1px solid #ccc;
+            border-radius: 6px;
+        }
+        button {
+            padding: 10px 16px;
+            font-size: 16px;
+            border: none;
+            border-radius: 6px;
+            background: #2563eb;
+            color: white;
+            cursor: pointer;
+        }
+        button:hover { background: #1d4ed8; }
+        ul { list-style: none; padding: 0; }
+        li {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            padding: 10px 0;
+            border-bottom: 1px solid #eee;
+        }
+        li span { flex: 1; font-size: 16px; }
+        li span.done { text-decoration: line-through; color: #999; }
+        li button {
+            background: #ef4444;
+            padding: 4px 10px;
+            font-size: 14px;
+        }
+        li button:hover { background: #dc2626; }
+        .error { color: #dc2626; }
+        #counter { color: #666; }
+    </style>
+</head>
+<body>
+
+<h1>Todo List</h1>
+
+<form id="add-form">
+    <input type="text" id="new-title" placeholder="Что нужно сделать?"
+           maxlength="200" autocomplete="off">
+    <button type="submit">Добавить</button>
+</form>
+
+<p class="error" id="error" hidden></p>
+<ul id="task-list"></ul>
+<p id="counter"></p>
+
+<script>
+    const API = '/api/tasks';
+    const form = document.getElementById('add-form');
+    const input = document.getElementById('new-title');
+    const list = document.getElementById('task-list');
+    const counter = document.getElementById('counter');
+    const errorBox = document.getElementById('error');
+
+    async function load() {
+        const response = await fetch(API);
+        const tasks = await response.json();
+        render(tasks);
+    }
+
+    function render(tasks) {
+        list.innerHTML = '';
+        for (const task of tasks) {
+            const li = document.createElement('li');
+
+            const checkbox = document.createElement('input');
+            checkbox.type = 'checkbox';
+            checkbox.checked = task.status === 'DONE';
+            checkbox.addEventListener('change',
+                () => toggleStatus(task.id, checkbox.checked));
+
+            const title = document.createElement('span');
+            title.textContent = task.title;
+            if (task.status === 'DONE') {
+                title.classList.add('done');
+            }
+
+            const deleteBtn = document.createElement('button');
+            deleteBtn.textContent = '✕';
+            deleteBtn.addEventListener('click', () => deleteTask(task.id));
+
+            li.append(checkbox, title, deleteBtn);
+            list.appendChild(li);
+        }
+
+        const active = tasks.filter(t => t.status === 'TODO').length;
+        counter.textContent = 'Осталось: ' + active;
+    }
+
+    async function toggleStatus(id, isDone) {
+        await fetch(API + '/' + id, {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ status: isDone ? 'DONE' : 'TODO' })
+        });
+        await load();
+    }
+
+    async function deleteTask(id) {
+        await fetch(API + '/' + id, { method: 'DELETE' });
+        await load();
+    }
+
+    form.addEventListener('submit', async (event) => {
+        event.preventDefault();
+        const title = input.value.trim();
+        if (!title) return;
+
+        const response = await fetch(API, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ title: title })
+        });
+
+        if (response.ok) {
+            input.value = '';
+            hideError();
+            await load();
+        } else {
+            const body = await response.json();
+            showError(body.fields
+                ? Object.values(body.fields).join(', ')
+                : body.error);
+        }
+    });
+
+    function showError(message) {
+        errorBox.textContent = message;
+        errorBox.hidden = false;
+    }
+
+    function hideError() {
+        errorBox.hidden = true;
+    }
+
+    load();
+</script>
+
+</body>
+</html>
